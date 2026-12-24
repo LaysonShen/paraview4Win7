@@ -28,3 +28,6 @@ pre-commit       crlf=input
 *.md             whitespace=tab-in-indent conflict-marker-size=30
 
 ThirdParty/**    -format.clang-format
+
+win7/superbuild/projects/patches/*.patch -text
+win7/patches/*.patch -text

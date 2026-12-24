@@ -1,0 +1,26 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 13fbbee..5f161e3 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -897,8 +897,8 @@ set_target_properties(adios_internal_nompi PROPERTIES COMPILE_FLAGS "${libadios_
+ add_subdirectory(core)
+ add_subdirectory(write)
+ 
+-install(FILES ${PROJECT_BINARY_DIR}/src/libadiosread.a
+-              ${PROJECT_BINARY_DIR}/src/libadiosread_nompi.a
++install(FILES ${PROJECT_BINARY_DIR}/src/${CMAKE_STATIC_LIBRARY_PREFIX}adiosread${CMAKE_STATIC_LIBRARY_SUFFIX}
++              ${PROJECT_BINARY_DIR}/src/${CMAKE_STATIC_LIBRARY_PREFIX}adiosread_nompi${CMAKE_STATIC_LIBRARY_SUFFIX}
+         DESTINATION ${libdir})
+ if(BUILD_FORTRAN)
+     install(FILES ${PROJECT_BINARY_DIR}/src/libadiosreadf.a
+@@ -909,8 +909,8 @@ if(BUILD_FORTRAN)
+ endif()
+ 
+ if(BUILD_WRITE)
+-    install(FILES ${PROJECT_BINARY_DIR}/src/libadios.a
+-                  ${PROJECT_BINARY_DIR}/src/libadios_nompi.a
++    install(FILES ${PROJECT_BINARY_DIR}/src/${CMAKE_STATIC_LIBRARY_PREFIX}adios${CMAKE_STATIC_LIBRARY_SUFFIX}
++                  ${PROJECT_BINARY_DIR}/src/${CMAKE_STATIC_LIBRARY_PREFIX}adios_nompi${CMAKE_STATIC_LIBRARY_SUFFIX}
+             DESTINATION ${libdir})
+     if(BUILD_FORTRAN)
+         install(FILES ${PROJECT_BINARY_DIR}/src/libadiosf.a

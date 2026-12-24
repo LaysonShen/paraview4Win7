@@ -1,0 +1,65 @@
+diff --git a/Filters/ONNX/vtkONNXInference.cxx b/Filters/ONNX/vtkONNXInference.cxx
+index ee7dc309..a3948ded 100644
+--- a/Filters/ONNX/vtkONNXInference.cxx
++++ b/Filters/ONNX/vtkONNXInference.cxx
+@@ -100,7 +100,8 @@ bool vtkONNXInference::InitializeSession()
+   if (this->AutoDetectInputShape)
+   {
+     Ort::TypeInfo typeInfo = this->Internals->Session->GetInputTypeInfo(0);
+-    Ort::ConstTensorTypeAndShapeInfo tensorInfo = typeInfo.GetTensorTypeAndShapeInfo();
++    // VTK newer API uses ConstTensorTypeAndShapeInfo; ONNX Runtime 1.8 returns Unowned.
++    auto tensorInfo = typeInfo.GetTensorTypeAndShapeInfo();
+     std::vector<int64_t> shape = tensorInfo.GetShape();
+ 
+     // Replace dynamic dimensions (-1) with 1
+@@ -422,13 +423,17 @@ std::vector<Ort::Value> vtkONNXInference::RunModel(Ort::Value& inputTensor)
+   inputNames.reserve(this->Internals->Session->GetInputCount());
+   for (std::size_t i = 0; i < this->Internals->Session->GetInputCount(); ++i)
+   {
+-    inputNames.emplace_back(this->Internals->Session->GetInputNameAllocated(i, allocator).get());
++    char* name = this->Internals->Session->GetInputName(i, allocator);
++    inputNames.emplace_back(name);
++    allocator.Free(name);
+   }
+   std::vector<std::string> outputNames;
+   outputNames.reserve(this->Internals->Session->GetOutputCount());
+   for (std::size_t i = 0; i < this->Internals->Session->GetOutputCount(); ++i)
+   {
+-    outputNames.emplace_back(this->Internals->Session->GetOutputNameAllocated(i, allocator).get());
++    char* name = this->Internals->Session->GetOutputName(i, allocator);
++    outputNames.emplace_back(name);
++    allocator.Free(name);
+   }
+ 
+   std::vector<const char*> inputNamesChar(inputNames.size(), nullptr);
+@@ -555,7 +560,7 @@ int vtkONNXInference::ExecuteData(vtkDataObject* input, vtkDataObject* output, d
+ 
+     // Retrieve output
+     outData = outputTensors[0].GetTensorMutableData<float>();
+-    Ort::TensorTypeAndShapeInfo shapeInfo = outputTensors[0].GetTensorTypeAndShapeInfo();
++    auto shapeInfo = outputTensors[0].GetTensorTypeAndShapeInfo();
+     outputShape = shapeInfo.GetShape();
+     outputNumElements = vtkONNXInternalUtils::TensorNumberOfElements(outputShape);
+ 
+diff --git a/Rendering/OpenGL2/vtkWin32OpenGLRenderWindow.cxx b/Rendering/OpenGL2/vtkWin32OpenGLRenderWindow.cxx
+index 0c3fa60f..e11c0f22 100644
+--- a/Rendering/OpenGL2/vtkWin32OpenGLRenderWindow.cxx
++++ b/Rendering/OpenGL2/vtkWin32OpenGLRenderWindow.cxx
+@@ -1524,7 +1524,16 @@ bool vtkWin32OpenGLRenderWindow::DetectDPI()
+ {
+   if (this->WindowId != 0)
+   {
+-    UINT dpi = GetDpiForWindow(this->WindowId);
++    // GetDpiForWindow is only available starting with Windows 10 1607.
++    // Resolve it at runtime so Windows 7 does not gain a static dependency
++    // on an API that cannot be loaded there.
++    using GetDpiForWindowType = UINT(WINAPI*)(HWND);
++    HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
++    GetDpiForWindowType getDpiForWindow =
++      user32 ? reinterpret_cast<GetDpiForWindowType>(
++                 ::GetProcAddress(user32, "GetDpiForWindow"))
++             : nullptr;
++    UINT dpi = getDpiForWindow ? getDpiForWindow(this->WindowId) : 0;
+     if (dpi != 0)
+     {
+       this->SetDPI(dpi);

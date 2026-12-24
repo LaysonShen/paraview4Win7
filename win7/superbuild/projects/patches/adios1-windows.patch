@@ -1,0 +1,176 @@
+diff --git a/src/core/a2sel.c b/src/core/a2sel.c
+index b2d0190a02..4efdb6dd54 100644
+--- a/src/core/a2sel.c
++++ b/src/core/a2sel.c
+@@ -185,7 +185,7 @@ void a2sel_points_1DtoND_box (uint64_t npoints, uint64_t *pts1d,
+     int n, d;
+     assert (ndim > 0);
+ 
+-    uint64_t product[ndim];
++    uint64_t product[32];
+     product[ndim-1] = count[ndim-1];
+     for (d = ndim-2; d >= 0; d--) {
+         product[d] = product[d+1] * count[d];
+@@ -193,7 +193,7 @@ void a2sel_points_1DtoND_box (uint64_t npoints, uint64_t *pts1d,
+     // Note, product[0] is never used
+ 
+     // if global conversion, add start[] to each coordinate
+-    uint64_t extraoffs[ndim];
++    uint64_t extraoffs[32];
+     for (d = 0; d < ndim; d++)
+     {
+         extraoffs[d] = (global ? start[d] : 0);
+diff --git a/src/core/adios_infocache.c b/src/core/adios_infocache.c
+index b0a06bcd54..8275bbcf77 100644
+--- a/src/core/adios_infocache.c
++++ b/src/core/adios_infocache.c
+@@ -12,7 +12,7 @@
+ 
+ // Utilities
+ //static inline int min(int a, int b) { return a < b ? a : b; }
+-static inline int max(int a, int b) { return a > b ? a : b; }
++static inline int adios_max(int a, int b) { return a > b ? a : b; }
+ #define MALLOC_ARRAY(arr,type,len) { (arr) = (type *)malloc((len) * sizeof(type)); }
+ #define CALLOC_ARRAY(arr,type,len) { (arr) = (type *)calloc((len), sizeof(type)); }
+ #define REALLOC_ARRAY(arr,type,len) { (arr) = (type *)realloc((arr), (len) * sizeof(type)); }
+@@ -26,7 +26,7 @@ static inline int max(int a, int b) { return a > b ? a : b; }
+ static void expand_infocache(adios_infocache *cache, int var_capacity) {
+     int i;
+     const int oldcap = cache->capacity;
+-    const int newcap = max(max(oldcap * 2, var_capacity), INITIAL_INFOCACHE_SIZE);
++    const int newcap = adios_max(adios_max(oldcap * 2, var_capacity), INITIAL_INFOCACHE_SIZE);
+ 
+     if (oldcap == 0) {
+         MALLOC_ARRAY(cache->physical_varinfos, ADIOS_VARINFO*, newcap);
+diff --git a/src/core/bp_types.h b/src/core/bp_types.h
+index 095e64db17..23555bbef6 100644
+--- a/src/core/bp_types.h
++++ b/src/core/bp_types.h
+@@ -27,6 +27,7 @@ struct bp_index_pg_struct_v1
+     struct bp_index_pg_struct_v1 * next;
+ };
+ 
++#pragma pack(push, 1)
+ struct bp_minifooter {
+     uint64_t time_steps;  /* = fh->tidx_stop - fh->tidx_start + 1 */
+     uint64_t pgs_count;
+@@ -41,7 +42,8 @@ struct bp_minifooter {
+     uint32_t version;
+     uint32_t change_endianness; // = enum ADIOS_FLAG, 0: unknown!, adios_flag_yes or adios_flag_no
+     uint64_t file_size;
+-} __attribute__((__packed__));
++};
++#pragma pack(pop)
+ 
+ struct BP_file_handle
+ {
+diff --git a/src/read/read_bp.c b/src/read/read_bp.c
+index e3c9a42f61..018c2abe0a 100644
+--- a/src/read/read_bp.c
++++ b/src/read/read_bp.c
+@@ -449,7 +449,7 @@ static void mGetPointlistSpan(ADIOS_SELECTION_POINTS_STRUCT* pts, uint64_t* star
+ {
+     uint64_t i=0, idx=0;
+     int d=0;
+-    uint64_t max[pts->ndim];
++    uint64_t max[32];
+     for (i = 0; i < pts->npoints; i++)
+     {
+         idx = i * pts->ndim;
+@@ -504,7 +504,7 @@ static void mGetPointlistSpan1D(ADIOS_SELECTION_POINTS_STRUCT* pts, int ndim,
+     }
+ 
+     // convert them to N-dim
+-    uint64_t spanND[2*ndim];
++    uint64_t spanND[64];
+     a2sel_points_1DtoND_box (2, span, ndim, boxstart, boxcount, 1, spanND);
+ 
+     // correct sub-dimensions (some other points may be outside the naive span over two points
+@@ -568,14 +568,14 @@ static uint64_t pick_points_from_boundingbox (ADIOS_SELECTION *sel, int size_of_
+     int pndim = sel->u.points.ndim;
+     assert (bndim==pndim || pndim==1);
+ 
+-    uint64_t subproduct[bndim+1]; // number of elements in subcount
++    uint64_t subproduct[33]; // number of elements in subcount
+     subproduct[bndim] = 1;
+     for (d = bndim-1; d >= 0; d--) {
+         subproduct[d] = subproduct[d+1] * subcount[d];
+     }
+     assert (nelems == subproduct[0]);
+ 
+-    uint64_t suboffs[bndim]; // N-D offsets of starting points of sub-box from the starting point of original container
++    uint64_t suboffs[32]; // N-D offsets of starting points of sub-box from the starting point of original container
+     for (d = 0; d < bndim; d++) {
+         assert (substart[d] >= contstart[d]);
+         suboffs[d] = substart[d] - contstart[d];
+@@ -1355,7 +1355,7 @@ static ADIOS_VARCHUNK * read_var_pts (const ADIOS_FILE *fp, read_request * r)
+         {
+             /* Points in a Bounding Box container */
+             // Create smaller bounding boxes and read them, then pick the points in memory
+-            uint64_t start[bndim], count[bndim];
++            uint64_t start[32], count[32];
+             nelems_container = adios_get_nelements_of_box (bndim, container->u.bb.start, container->u.bb.count);
+ 
+             ttemp = MPI_Wtime();
+@@ -1399,7 +1399,7 @@ static ADIOS_VARCHUNK * read_var_pts (const ADIOS_FILE *fp, read_request * r)
+             //  - loop over 1st & 2nd dimension
+             //  - etc
+             log_debug ("Read size strategy: \n");
+-            uint64_t readn[bndim];
++            uint64_t readn[32];
+             uint64_t sum = (uint64_t) 1;
+             uint64_t actualreadn = (uint64_t) 1;
+             for (d=bndim-1; d>=0; d--)
+diff --git a/src/transforms/adios_transform_zfp_read.c b/src/transforms/adios_transform_zfp_read.c
+index e63f75382a..eafba8340f 100644
+--- a/src/transforms/adios_transform_zfp_read.c
++++ b/src/transforms/adios_transform_zfp_read.c
+@@ -36,7 +36,7 @@
+ static void* zfp_read_metadata_var(const void* pos, size_t size, size_t* offset)
+ {
+     *offset += size;
+-    return ((void*) pos + *offset - size);
++    return ((unsigned char*)pos + *offset - size);
+ }
+ 
+ 
+diff --git a/src/write/adios_mpi_amr.c b/src/write/adios_mpi_amr.c
+index 237716b94d..90e1616dec 100644
+--- a/src/write/adios_mpi_amr.c
++++ b/src/write/adios_mpi_amr.c
+@@ -1570,7 +1570,7 @@ int adios_MPI_Send(void *buf, uint64_t count, int dest, int tag,
+     {
+         MPI_Send (buf, INT32_MAX, MPI_BYTE, dest, tag, comm);
+         count -= INT32_MAX;
+-        buf += INT32_MAX;
++        buf = (char *)buf + INT32_MAX;
+     }
+ 
+     if (count)
+@@ -1591,7 +1591,7 @@ int adios_MPI_Recv(void *buf, uint64_t count, int source,
+     {
+         MPI_Recv (buf, INT32_MAX, MPI_BYTE, source, tag, comm, status);
+         count -= INT32_MAX;
+-        buf += INT32_MAX;
++        buf = (char *)buf + INT32_MAX;
+     }
+ 
+     if (count)
+@@ -1616,7 +1616,7 @@ int adios_MPI_Irecv(void *buf, uint64_t count, int source,
+     {
+         MPI_Irecv (buf, INT32_MAX, MPI_BYTE, source, tag, comm, requests+n);
+         count -= INT32_MAX;
+-        buf += INT32_MAX;
++        buf = (char *)buf + INT32_MAX;
+         n++;
+     }
+ 
+@@ -2478,7 +2478,7 @@ void adios_mpi_amr_ag_close (struct adios_file_struct * fd
+                 adios_write_version_flag_v1 (&buffer, &buffer_size, &buffer_offset, flag);
+ 
+                 aggr_buff = realloc (aggr_buff, total_data_size + buffer_offset);
+-                memcpy (aggr_buff + total_data_size, buffer, buffer_offset); 
++                memcpy ((char *)aggr_buff + total_data_size, buffer, buffer_offset); 
+ 
+                 // Waiting for the subfile to open if pthread is enabled
+                 if (md->g_threading)

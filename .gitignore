@@ -7,3 +7,6 @@
 .ExternalData_SHA512_*
 .DS_Store
 CMakeUserPresets.json
+
+# Windows 7 build, staging, downloads, and installer outputs.
+/build-win7-x64/

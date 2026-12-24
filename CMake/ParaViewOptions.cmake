@@ -267,12 +267,11 @@ if (PARAVIEW_BUILD_TRANSLATIONS)
     "The directory containing translation files")
 endif()
 
-# If building on Unix with MPI enabled, we will present another option to
-# enable building of CosmoTools VTK extensions. This option is by default
-# OFF and set to OFF if ParaView is not built with MPI.
+# CosmoTools needs MPI. It used to be exposed only on Unix, but the code and
+# GenericIO dependency also support Windows.
 cmake_dependent_option(PARAVIEW_ENABLE_COSMOTOOLS
   "Build ParaView with CosmoTools VTK Extensions" OFF
-  "UNIX;PARAVIEW_USE_MPI" OFF)
+  "PARAVIEW_USE_MPI" OFF)
 
 # PARAVIEW_ENABLE_CGNS_* option is only shown when PARAVIEW_ENABLE_NONESSENTIAL is
 # OFF and then it defaults to OFF. If PARAVIEW_ENABLE_NONESSENTIAL is ON, then

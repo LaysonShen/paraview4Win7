@@ -1,0 +1,3 @@
+# Installed after requirements-win7.txt when MS-MPI support is enabled.
+# The build environment must expose MSMPI_INC and MSMPI_LIB64.
+mpi4py==3.1.5

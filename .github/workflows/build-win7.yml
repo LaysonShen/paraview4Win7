@@ -1,0 +1,100 @@
+name: Build ParaView Windows 7 installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the installer as a GitHub release
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paraview-win7-installer
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # This runner is a maintained Windows build host. It must have VS2017
+    # Build Tools (v141), Qt 5.15.2 msvc2017_64, Python 3.8 x64, CUDA 11.4,
+    # MS-MPI, Vapor 2.x SDK (VDFReaderPlugin), Git Bash + GNU make, and NSIS
+    # 3.08+. Paths are stored as
+    # repository variables.
+    runs-on:
+      - self-hosted
+      - windows
+      - x64
+      - paraview-win7
+
+    env:
+      PV_WIN7_QT_DIR: ${{ vars.PV_WIN7_QT_DIR }}
+      PV_WIN7_PYTHON_ROOT: ${{ vars.PV_WIN7_PYTHON_ROOT }}
+      PV_WIN7_MPI_ROOT: ${{ vars.PV_WIN7_MPI_ROOT }}
+      PV_WIN7_MPI_RUNTIME_DIR: ${{ vars.PV_WIN7_MPI_RUNTIME_DIR }}
+      PV_WIN7_NSIS: ${{ vars.PV_WIN7_NSIS }}
+      PV_WIN7_UV_EXE: ${{ vars.PV_WIN7_UV_EXE }}
+      PV_WIN7_CUDA_ROOT: ${{ vars.PV_WIN7_CUDA_ROOT }}
+      PV_WIN7_VAPOR_ROOT: ${{ vars.PV_WIN7_VAPOR_ROOT }}
+
+    steps:
+      - name: Check out source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Build, deploy, verify, and package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\win7\Build-Win7.ps1 `
+            -Clean `
+            -InstallPythonDeps `
+            -Jobs $env:NUMBER_OF_PROCESSORS
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Read package metadata
+        id: package
+        shell: powershell
+        run: |
+          $version = (Get-Content .\version.txt -TotalCount 1).Trim()
+          $sha = (git rev-parse --short HEAD).Trim()
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding Ascii -Value "version=$version"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding Ascii -Value "short_sha=$sha"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding Ascii -Value "installer=build-win7-x64\artifacts\ParaView-$version-Win7-x64.exe"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding Ascii -Value "hash=build-win7-x64\artifacts\ParaView-$version-Win7-x64.exe.sha256"
+
+      - name: Upload installer and verification reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParaView-Win7-${{ steps.package.outputs.version }}-${{ steps.package.outputs.short_sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            build-win7-x64/artifacts/ParaView-*-Win7-x64.exe
+            build-win7-x64/artifacts/ParaView-*-Win7-x64.exe.sha256
+            build-win7-x64/artifacts/build-manifest.json
+            build-win7-x64/artifacts/runtime-deploy.json
+            build-win7-x64/artifacts/runtime-check.json
+            build-win7-x64/artifacts/full-features-check.json
+            build-win7-x64/artifacts/dependencies-manifest.json
+
+      - name: Publish GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "win7-${{ steps.package.outputs.version }}-${{ steps.package.outputs.short_sha }}"
+          gh release create $tag `
+            "${{ steps.package.outputs.installer }}" `
+            "${{ steps.package.outputs.hash }}" `
+            --target "${{ github.sha }}" `
+            --title "ParaView ${{ steps.package.outputs.version }} for Windows 7 x64" `
+            --notes "Automated Windows 7 SP1 x64 build from commit ${{ github.sha }}. See the attached manifest and compatibility report."

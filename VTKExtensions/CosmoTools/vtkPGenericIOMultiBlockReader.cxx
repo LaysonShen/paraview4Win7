@@ -36,7 +36,9 @@
 #include <utility>
 #include <vector>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 // Uncomment the line below to get debugging information
 // #define DEBUG

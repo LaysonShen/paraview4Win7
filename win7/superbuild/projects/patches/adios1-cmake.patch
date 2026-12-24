@@ -1,0 +1,52 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8758eea..b7bdf0a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -8,6 +8,13 @@ endif()
+ 
+ project(ADIOS_PROJECT)
+ 
++if(MSVC)
++  include_directories(BEFORE "${PROJECT_SOURCE_DIR}/win7_compat")
++  add_compile_options("/FI${PROJECT_SOURCE_DIR}/win7_compat/win7-adios-prefix.h")
++  add_definitions(-DHAVE_GETTIMEOFDAY=1 -DHAVE_CLOCK_GETTIME=1)
++  set(CMAKE_C_STANDARD_LIBRARIES "${CMAKE_C_STANDARD_LIBRARIES} ws2_32.lib")
++endif()
++
+ SET_PROPERTY(GLOBAL PROPERTY ALLOW_DUPLICATE_CUSTOM_TARGETS 1)
+ 
+ #set(LANGUAGE "" CACHE FILEPATH "")  #C/CXX/Fortran
+@@ -1107,6 +1114,11 @@ else()
+   endif(MPI_FOUND)
+ endif(BUILD_FORTRAN)
+ 
++if(MPI_FOUND)
++  include_directories(SYSTEM ${MPI_C_INCLUDE_DIRS} ${MPI_INCLUDE_PATH})
++endif()
++
++
+ # Define to 1 if you have the <hdf5.h> header file.
+ if(HDF5)
+    set(HAVE_HDF5 1)
+@@ -2207,9 +2219,18 @@ if (NOT BUILD_ZFP)
+ endif()
+ 
+ add_subdirectory(src)
+-add_subdirectory(utils)
+-add_subdirectory(tests)
+-add_subdirectory(examples)
++option(ADIOS_BUILD_UTILS "Build ADIOS command-line utilities" ON)
++option(ADIOS_BUILD_TESTS "Build ADIOS tests" OFF)
++option(ADIOS_BUILD_EXAMPLES "Build ADIOS examples" OFF)
++if(ADIOS_BUILD_UTILS)
++  add_subdirectory(utils)
++endif()
++if(ADIOS_BUILD_TESTS)
++  add_subdirectory(tests)
++endif()
++if(ADIOS_BUILD_EXAMPLES)
++  add_subdirectory(examples)
++endif()
+ ############################### end of top CMakeLists.txt ###############################
+ 
+ message("*********************************")
